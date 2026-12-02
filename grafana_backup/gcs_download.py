@@ -18,15 +18,16 @@ def main(args, settings):
     arg_archive_file = args.get('<archive_file>', None)
 
     bucket_name = settings.get('GCS_BUCKET_NAME')
-    gcs_backup_dir = settings.get('GCS_BACKUP_DIR')
+    bucket_path = (settings.get('GCS_BACKUP_DIR') or settings.get('GCS_BUCKET_PATH') or '').strip('/')
     storage_client = storage.Client()
+
+    gcs_blob_name = arg_archive_file if bucket_path == '' else '{0}/{1}'.format(bucket_path, arg_archive_file)
+
     bucket = storage_client.bucket(bucket_name)
     if arg_archive_file.lower() == "latest":
-        blob = get_latest_file(bucket, gcs_backup_dir)
+        blob = get_latest_file(bucket, bucket_path)
     else:
-        if gcs_backup_dir:
-            arg_archive_file = '{0}/{1}'.format(gcs_backup_dir, arg_archive_file)
-        blob = bucket.blob(arg_archive_file)
+        blob = bucket.blob(gcs_blob_name)
     try:
         gcs_data = io.BytesIO(blob.download_as_bytes())
         print("Download from GCS: '{0}' was successful".format(bucket_name))
@@ -37,7 +38,7 @@ def main(args, settings):
         print("Permission denied: {0}, please grant `Storage Admin` to service account you used".format(str(e)))
         return False
     except api_core.exceptions.NotFound:
-        print("The file: {0} or gcs bucket: {1} doesn't exist".format(arg_archive_file, bucket_name))
+        print("The file: {0} or gcs bucket: {1} doesn't exist".format(gcs_blob_name, bucket_name))
         return False
     except Exception as e:
         print("Exception: {0}".format(str(e)))
